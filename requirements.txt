@@ -1,0 +1,24 @@
+# =============================================================================
+# Multi-Agent System Demo - Dependencies
+# =============================================================================
+# Install all dependencies with: pip install -r requirements.txt
+
+# LLM providers
+litellm>=1.40.0          # Groq and other providers
+google-generativeai>=0.8.0  # Gemini via AI Studio (bypasses VertexAI routing)
+
+# ChromaDB - Lightweight vector database for agent memory
+chromadb>=0.5.0
+
+# Streamlit - Web UI framework
+streamlit>=1.38.0
+
+# Utilities
+python-dotenv>=1.0.0
+
+# Document parsing
+python-docx>=1.1.2
+pypdf>=5.1.0
+
+# Streamlit Cloud SQLite fix for ChromaDB (Only installs on Linux servers)
+pysqlite3-binary; sys_platform == 'linux'

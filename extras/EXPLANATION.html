@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Multi-Agent System Explanation</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; padding: 2rem; max-width: 900px; margin: 0 auto; color: #333; }
+        pre { background: #f6f8fa; padding: 16px; border-radius: 6px; overflow-x: auto; }
+        code { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; background: #f6f8fa; padding: 0.2em 0.4em; border-radius: 3px; }
+        h1, h2, h3 { border-bottom: 1px solid #eaecef; padding-bottom: 0.3em; }
+        table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
+        th, td { border: 1px solid #dfe2e5; padding: 6px 13px; }
+        tr:nth-child(2n) { background-color: #f6f8fa; }
+    </style>
+</head>
+<body>
+<h1>🤖 Multi-Agent System — Complete End-to-End Explanation</h1>
+<p>This is the <strong>definitive guide</strong> to the entire project. Every file, every folder, every step — explained from start to finish.</p>
+<hr />
+<h2>📁 PART 1: Project Folder Structure</h2>
+<pre><code>Desktop/
+  └── h/
+       └── multiagent-demo/           ← YOUR PROJECT
+            │
+            ├── .env                   ← Stores your Groq API key (secret, never shared)
+            ├── requirements.txt       ← List of Python packages to install
+            ├── EXPLANATION.md         ← This file (text version)
+            ├── EXPLANATION.html       ← This file (beautiful web version)
+            ├── README.md              ← Quick-start guide
+            │
+            ├── docs/                  ← YOUR DOCUMENTS (the AI's textbook)
+            │   └── AGL_HR_Policy.docx ← Summarized HR Policy (you can add more files here)
+            │
+            ├── memory/                ← THE SEARCH ENGINE
+            │   ├── __init__.py        ← Empty file (makes folder importable)
+            │   └── vectordb.py        ← ChromaDB wrapper: reads docs, stores vectors, searches
+            │
+            ├── prompts/               ← THE PERSONALITIES
+            │   ├── __init__.py        ← Empty file (makes folder importable)
+            │   └── prompts.py         ← Text strings defining 4 agent personalities
+            │
+            ├── agents/                ← THE BRAIN
+            │   ├── __init__.py        ← Empty file (makes folder importable)
+            │   └── orchestrator.py    ← Controls everything: loads docs, runs agents, handles errors
+            │
+            ├── ui/                    ← THE FACE
+            │   ├── __init__.py        ← Empty file (makes folder importable)
+            │   └── streamlit_app.py   ← Web page: buttons, inputs, displays results
+            │
+            └── .venv/                 ← Virtual environment (all installed packages live here)
+</code></pre>
+<h3>What is <code>__init__.py</code>?</h3>
+<p>An empty file that tells Python: "this folder is a module — you can import code from it."
+Without it, <code>from agents.orchestrator import Orchestrator</code> would crash.</p>
+<h3>What is <code>.env</code>?</h3>
+<p>A hidden configuration file that stores your secret Groq API key.
+Format: <code>GROQ_API_KEY=gsk_your_key_here</code>
+The code reads this file at startup using <code>python-dotenv</code> so you never have to paste your key into the UI.</p>
+<hr />
+<h2>🔄 PART 2: Complete End-to-End Data Flow</h2>
+<p>Here is EXACTLY what happens from the moment you click "Generate Report" to the moment the report appears on your screen:</p>
+<pre><code>STEP 1: You type a question and click &quot;Generate Report&quot;
+            │
+            ▼
+STEP 2: streamlit_app.py reads your GROQ_API_KEY from the .env file
+            │
+            ▼
+STEP 3: streamlit_app.py creates a new Orchestrator object
+            │
+            ▼
+STEP 4: Orchestrator.__init__() runs:
+         a) Sets up 5 Groq models for auto-rotation
+         b) Creates a fresh ChromaDB vector database (in RAM)
+         c) Scans the docs/ folder for ALL .txt and .docx files
+         d) For each file found:
+            - Python reads the raw text from the file
+            - Hands the text to ChromaDB
+            - ChromaDB chops it into ~500 character paragraphs (assigning unique filename-based IDs so multiple files never overwrite each other) (chunks)
+            - ChromaDB converts each chunk into a Vector (list of 384 numbers)
+              using a LOCAL math model called &quot;all-MiniLM-L6-v2&quot;
+              (this runs on YOUR computer, no API call needed)
+            - ChromaDB stores all vectors in its RAM database
+            │
+            ▼
+STEP 5: Orchestrator.run(topic) begins the 4-agent pipeline:
+            │
+            ▼
+STEP 5a: ChromaDB SEARCH (no AI involved yet!)
+          - ChromaDB converts YOUR QUESTION into a vector too
+          - It compares your question-vector against all stored chunk-vectors
+          - It finds the 5 chunks whose meaning is CLOSEST to your question
+          - Returns those 5 paragraphs as plain text
+          - Example: You ask &quot;What is the leave policy?&quot;
+            ChromaDB finds the paragraph about &quot;Annual Leave, Maternity Leave...&quot;
+            │
+            ▼
+STEP 5b: 🔬 RESEARCH AGENT (1st Groq API call)
+          - Gets: your question + the 5 paragraphs ChromaDB found
+          - Groq AI reads those paragraphs and extracts the key facts
+          - If ChromaDB found nothing relevant, the AI uses its own knowledge
+          - Returns: organized research findings
+          - Waits 3 seconds (to avoid hitting token limits)
+            │
+            ▼
+STEP 5c: 📊 ANALYSIS AGENT (2nd Groq API call)
+          - Gets: the Research Agent's output (NOT the original document)
+          - Identifies top 3-5 key findings, patterns, and gaps
+          - Returns: structured analysis
+          - Waits 3 seconds
+            │
+            ▼
+STEP 5d: ✍️ WRITER AGENT (3rd Groq API call)
+          - Gets: the Analysis Agent's output (NOT the research output)
+          - Writes a professional report with Title, Summary, Introduction,
+            Key Findings, and Conclusion
+          - Returns: formatted report draft
+          - Waits 3 seconds
+            │
+            ▼
+STEP 5e: 🔍 REVIEWER AGENT (4th Groq API call)
+          - Gets: the Writer Agent's draft AND the original knowledge base
+          - Has massive 4096 token limit to rewrite entire reports
+          - Evaluates and scores the draft 1-10
+          - Fixes any missing facts or loopholes
+          - Separates evaluation from the final text using '===FINAL===' marker
+            │
+            ▼
+STEP 6: Orchestrator splits the Reviewer's output:
+         - Evaluation goes to results['review']
+         - Clean, fixed report goes to results['final_report']
+            │
+            ▼
+STEP 7: streamlit_app.py receives the results dictionary:
+         - Shows the clean final_report on the main screen
+         - Shows the Reviewer's evaluation in a hidden expander box
+         - Provides a &quot;Download Report&quot; button (.doc file)
+</code></pre>
+<h3>IMPORTANT: What each agent sees (Linear Chain)</h3>
+<pre><code>Research Agent  ← your question + ChromaDB's 5 paragraphs
+Analysis Agent  ← Research Agent's output only
+Writer Agent    ← Analysis Agent's output only
+Reviewer Agent  ← Writer Agent's draft only
+</code></pre>
+<p>Each agent ONLY sees the output of the previous agent. They do NOT see the original document or earlier agents' work.</p>
+<hr />
+<h2>📄 PART 3: FILE-BY-FILE EXPLANATION</h2>
+<hr />
+<h3>FILE 1: <code>.env</code> (1 line)</h3>
+<pre><code>GROQ_API_KEY=gsk_your_api_key_here
+</code></pre>
+<p><strong>What it does:</strong> Stores your secret Groq API key. The <code>python-dotenv</code> library reads this file when <code>streamlit_app.py</code> starts and puts the key into the computer's environment variables so the code can access it with <code>os.getenv("GROQ_API_KEY")</code>.</p>
+<p><strong>Why not hardcode it?</strong> Security. If you share your code on GitHub, the <code>.env</code> file is excluded (via <code>.gitignore</code>), so your key stays private.</p>
+<hr />
+<h3>FILE 2: <code>requirements.txt</code> (6 packages)</h3>
+<pre><code>litellm&gt;=1.40.0            ← Sends your prompts to the Groq API
+google-generativeai&gt;=0.8.0 ← (Legacy) Available if you ever switch to Gemini
+chromadb&gt;=0.5.0            ← Vector database — the search engine for your documents
+streamlit&gt;=1.38.0          ← Turns Python code into a web page automatically
+python-dotenv&gt;=1.0.0       ← Reads the .env file and loads GROQ_API_KEY
+python-docx                ← Reads .docx Word files (used by vectordb.py)
+</code></pre>
+<p><strong>Install command:</strong> <code>.venv\Scripts\pip install -r requirements.txt</code></p>
+<hr />
+<h3>FILE 3: <code>docs/AGL_HR_Policy.docx</code> (the AI's textbook)</h3>
+<p><strong>What it is:</strong> A Word document containing a summarized version of the AGL HR Policy handbook. It covers: Vision &amp; Core Values, Confidentiality, Code of Conduct, Workplace Environment, Compensation &amp; Leaves, Performance &amp; Exit Process, and Work From Home policies.</p>
+<p><strong>How it gets used:</strong> The Orchestrator tells <code>vectordb.py</code> to read this file. <code>vectordb.py</code> uses the <code>python-docx</code> library to extract all the text, then hands it to ChromaDB.</p>
+<p><strong>Can I replace it?</strong> YES! You can:
+- Delete this file and drop in ANY <code>.txt</code> or <code>.docx</code> file with different content
+- Add MULTIPLE files — the system loads ALL <code>.txt</code> and <code>.docx</code> files in this folder automatically
+- No code changes needed — just drop files in and restart Streamlit</p>
+<hr />
+<h3>FILE 4: <code>memory/vectordb.py</code> — THE SEARCH ENGINE</h3>
+<p>This is the <strong>ChromaDB wrapper</strong>. It has one class: <code>VectorMemory</code>.</p>
+<h4>What is ChromaDB?</h4>
+<p>A vector database. Instead of storing data as rows/columns (like Excel), it stores text as <strong>vectors</strong> — lists of numbers that represent the <em>meaning</em> of text.</p>
+<p><strong>Normal keyword search:</strong></p>
+<pre><code>Search &quot;vacation&quot; → finds only lines with exact word &quot;vacation&quot;
+</code></pre>
+<p><strong>ChromaDB semantic search:</strong></p>
+<pre><code>Search &quot;vacation&quot; → finds &quot;annual leave&quot;, &quot;time off&quot;, &quot;holiday calendar&quot;
+                     because these all have similar MEANING
+</code></pre>
+<h4>How text becomes numbers (embeddings):</h4>
+<pre><code>&quot;Employees get 24 days annual leave&quot;
+         ↓
+Embedding model: all-MiniLM-L6-v2 (runs LOCALLY on your computer, no API!)
+         ↓
+[0.23, -0.87, 0.45, 0.12, ...]   ← 384 numbers = the &quot;meaning&quot; of the sentence
+</code></pre>
+<h4>Key Functions:</h4>
+<p><strong><code>__init__(collection_name)</code></strong> — Creates an in-memory ChromaDB database (data lost on restart, which is fine because we reload the docs every time).</p>
+<p><strong><code>clear()</code></strong> — Wipes the entire database. Called every time the app starts to prevent stale/broken cached data from causing problems.</p>
+<p><strong><code>load_document(file_path, chunk_size=500)</code></strong>:</p>
+<pre><code>1. Detects file type (.txt, .docx, .pdf)
+2. Reads the raw text using the appropriate Python library
+3. Splits text into ~500 character chunks using paragraph boundaries
+4. Adds 20-word overlap between chunks (so sentences at boundaries don't lose context)
+5. Stores all chunks in ChromaDB (ChromaDB auto-generates vectors)
+</code></pre>
+<p><strong><code>_split_text(text, chunk_size)</code></strong> — How the document gets chopped:</p>
+<pre><code>Full document text
+         ↓
+Split by blank lines (paragraph boundaries)
+         ↓
+Group paragraphs until total hits 500 chars → save as one chunk
+         ↓
+Keep last 20 words of previous chunk at start of next chunk (overlap)
+         ↓
+Result: multiple small chunks (e.g., 4 chunks for the summarized HR policy)
+</code></pre>
+<p><strong><code>query(question, n_results=5)</code></strong>:</p>
+<pre><code>1. Convert YOUR QUESTION into a vector (384 numbers)
+2. Compare against ALL stored chunk vectors
+3. Find the 5 chunks with the closest meaning
+4. Return those chunks as a plain text string
+5. If database is empty → return &quot;No documents loaded&quot;
+</code></pre>
+<hr />
+<h3>FILE 5: <code>prompts/prompts.py</code> — THE PERSONALITIES</h3>
+<p><strong>No logic here</strong> — only text strings. Separated from the orchestrator so you can change what the agents say without touching the core code.</p>
+<h4>The 4 Agent Personas:</h4>
+<table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>Role</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Research Agent</td>
+<td>"Senior Research Analyst"</td>
+<td>15 years experience, thorough, never makes up info</td>
+</tr>
+<tr>
+<td>Analysis Agent</td>
+<td>"Data Analysis Specialist"</td>
+<td>Extracts insights, finds patterns, evidence-based</td>
+</tr>
+<tr>
+<td>Writer Agent</td>
+<td>"Technical Content Writer"</td>
+<td>Creates clear reports with headings, bullet points, logical flow</td>
+</tr>
+<tr>
+<td>Reviewer Agent</td>
+<td>"Quality Assurance Reviewer"</td>
+<td>Scores 1-10, fixes errors, produces final approved version</td>
+</tr>
+</tbody>
+</table>
+<p>Each persona has three parts:
+- <strong>ROLE</strong>: Job title (e.g., "Senior Research Analyst")
+- <strong>GOAL</strong>: What it must accomplish (e.g., "Find comprehensive and accurate information...")
+- <strong>BACKSTORY</strong>: Fake work history that shapes the AI's tone and behavior</p>
+<p>The file also contains <strong>Task Description Templates</strong> with <code>{topic}</code> placeholders, which serve as detailed instruction templates the orchestrator can optionally use.</p>
+<hr />
+<h3>FILE 6: <code>agents/orchestrator.py</code> — THE BRAIN</h3>
+<p><strong>The heart of the entire system.</strong> Every important decision lives here.</p>
+<h4><code>__init__(api_key)</code> — Startup:</h4>
+<pre><code class="language-python">1. Sets GROQ_API_KEY in environment
+2. Creates a list of 5 Groq models for auto-rotation:
+   - groq/llama-3.1-8b-instant    (fast, small)
+   - groq/llama3-8b-8192          (fast, small)
+   - groq/llama-3.3-70b-versatile (powerful, large)
+   - groq/mixtral-8x7b-32768      (balanced)
+   - groq/gemma2-9b-it            (Google's model on Groq)
+3. Creates VectorMemory and clears old cache
+4. Scans docs/ folder and loads ALL .txt and .docx files into ChromaDB
+</code></pre>
+<h4><code>_call_agent(role, goal, backstory, task_prompt)</code> — What an "agent" actually is:</h4>
+<pre><code>An &quot;agent&quot; is NOT a separate program. It is ONE call to the Groq API
+with a specially crafted prompt that makes the AI act like a specialist.
+
+The prompt looks like:
+&quot;You are a Senior Research Analyst.
+ Your goal: Find comprehensive information...
+ Background: 15 years of experience...
+
+ Research this topic: 'What is the leave policy?'
+ Here is relevant knowledge: [ChromaDB's 5 paragraphs]...&quot;
+</code></pre>
+<h4>Auto-Model Rotation (the smart token-saving system):</h4>
+<pre><code>When any API call fails with a rate limit error:
+  1. The code catches the error
+  2. It moves to the NEXT model in the list (e.g., llama → mixtral)
+  3. Each model has its own fresh pool of tokens!
+  4. If ALL 5 models are exhausted, it waits for the cooldown
+     period suggested by the API error message, then tries again
+  5. This means your pipeline almost NEVER crashes from token limits
+</code></pre>
+<h4>Helper Functions:</h4>
+<ul>
+<li><strong><code>_parse_retry_delay(error)</code></strong> — Reads the API error message to find exactly how many seconds to wait (e.g., "Please retry in 44s" → waits 46 seconds)</li>
+<li><strong><code>_is_daily_quota_exceeded(error)</code></strong> — Detects if the DAILY limit is hit (can't be fixed by waiting)</li>
+<li><strong><code>_is_rate_limit(error)</code></strong> — Detects any rate-limit/quota/429 error</li>
+</ul>
+<h4><code>run(topic, step_callback)</code> — The Pipeline:</h4>
+<pre><code>Step 0: Query ChromaDB → get 5 relevant paragraphs
+Step 1: Research Agent  → raw facts     (wait 3s)
+Step 2: Analysis Agent  → key insights  (wait 3s)
+Step 3: Writer Agent    → formatted report (wait 3s)
+Step 4: Reviewer Agent  → final approved report
+Return: dictionary with all results + execution log
+</code></pre>
+<hr />
+<h3>FILE 7: <code>ui/streamlit_app.py</code> — THE FACE</h3>
+<p>Streamlit turns Python code into a web page automatically. No HTML/CSS needed.</p>
+<h4>Startup:</h4>
+<pre><code class="language-python">load_dotenv()           # Read .env file → GROQ_API_KEY now available
+PROJECT_ROOT = ...      # Find the multiagent-demo/ folder
+sys.path.insert(...)    # Add it to Python's search path
+from agents.orchestrator import Orchestrator  # Import the brain
+</code></pre>
+<h4>Page Layout:</h4>
+<pre><code>┌──────────────────────────────────────────┐
+│  🤖 AI Research &amp; Report Generator       │
+│  Multi-Agent System Demo                 │
+│──────────────────────────────────────────│
+│  ℹ️ Example Research Questions:          │
+│  - What are the key points in HR Policy? │
+│  - What is the vacation policy?          │
+│                                          │
+│  [Enter a research topic............]    │
+│  [🚀 Generate Report]                   │
+│──────────────────────────────────────────│
+│                                          │
+│  📡 Agent Workflow                       │
+│  🔬 Research Agent — ✅ Done            │
+│  📊 Analysis Agent — ✅ Done            │
+│  ✍️ Writer Agent   — ✅ Done            │
+│  🔍 Reviewer Agent — ✅ Done            │
+│                                          │
+│  📄 Final Report                         │
+│  [The AI's complete report appears here] │
+│                                          │
+│  🔎 See What Each Agent Did              │
+│  ▶ Research Agent Output                 │
+│  ▶ Analysis Agent Output                 │
+│  ▶ Writer Agent Output                   │
+│  ▶ Reviewer Agent Feedback               │
+│                                          │
+│  [📥 Download Report]                    │
+└──────────────────────────────────────────┘
+
+SIDEBAR (left panel):
+┌─────────────────┐
+│ Agent Pipeline:  │
+│ 1. Research      │
+│ 2. Analysis      │
+│ 3. Writer        │
+│ 4. Reviewer      │
+└─────────────────┘
+</code></pre>
+<h4>When Button Is Clicked:</h4>
+<pre><code class="language-python">1. Check if GROQ_API_KEY exists in .env → if not, show red error
+2. Check if topic is not empty → if empty, show red error
+3. Create 4 spinner boxes (one per agent)
+4. Create Orchestrator with the API key
+5. Call orch.run(topic) → blocks until all 4 agents finish
+6. If error → show red/yellow error box and stop
+7. Update all spinners to green checkmarks
+8. Display the final report
+9. Show each agent's output in expandable sections
+10. Show download button for .doc file
+</code></pre>
+<hr />
+<h2>🧠 PART 4: Key Concepts Explained</h2>
+<h3>Why is it called "Multi-Agent"?</h3>
+<p>There is only <strong>one AI</strong> (Groq) being called. What makes it "multi-agent" is that the same AI is called <strong>4 separate times</strong> with <strong>4 completely different system prompts</strong> (personas). Each call acts as a different "specialist."</p>
+<h3>What is ChromaDB's role?</h3>
+<p>ChromaDB is the <strong>intelligent filter</strong> between your document and the AI. Without ChromaDB, you would have to send the ENTIRE document to the AI every time, which wastes tokens and can crash. ChromaDB only sends the 5 most relevant paragraphs, saving tokens and improving accuracy.</p>
+<h3>Why 3-second waits between agents?</h3>
+<p>Free-tier Groq API has token-per-minute limits. The 3-second pauses prevent the system from sending requests too quickly. If the limit IS hit anyway, the Auto-Model Rotation kicks in and switches to a different AI model automatically.</p>
+<h3>Does Question 1 affect Question 2?</h3>
+<p><strong>NO.</strong> Every button click creates a brand new Orchestrator object. Nothing is saved between runs. ChromaDB is also cleared and rebuilt from scratch each time.</p>
+<h3>What if my question is NOT about the document?</h3>
+<p>ChromaDB searches your document for relevant paragraphs. If it finds nothing relevant, it returns generic text. The Research Agent's instructions say: "If the knowledge is not relevant, use your own general expertise." So the AI will answer your question using its own training data instead.</p>
+<hr />
+<h2>🔄 PART 5: Auto-Model Rotation (Token Safety)</h2>
+<pre><code>Normal flow:
+  Agent 1 → llama-3.1-8b-instant ✅
+  Agent 2 → llama-3.1-8b-instant ✅
+  Agent 3 → llama-3.1-8b-instant ✅ (tokens running low!)
+  Agent 4 → llama-3.1-8b-instant ❌ RATE LIMIT HIT!
+
+What happens next (auto-rotation):
+  Agent 4 → llama3-8b-8192 ✅ (fresh token pool!)
+
+If that also fails:
+  Agent 4 → llama-3.3-70b-versatile ✅
+
+If any model is decommissioned or returns a 500 error:
+  It immediately logs a warning and rotates to the next model without crashing!
+
+If ALL models fail:
+  Wait for the cooldown period → try again from model 1
+</code></pre>
+<p>Available models (rotated in order):
+1. <code>groq/llama-3.1-8b-instant</code> — Fast, small, default
+2. <code>groq/llama-3.3-70b-versatile</code> — Powerful, large
+3. <code>groq/mixtral-8x7b-32768</code> — Balanced, large context
+4. <code>groq/gemma2-9b-it</code> — Google's model on Groq</p>
+<p><em>(Note: llama3-8b-8192 was decommissioned and permanently removed from rotation)</em></p>
+<hr />
+<h2>🚨 PART 6: Error Handling Reference</h2>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Cause</th>
+<th>What Happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>429 RateLimitError</code> (per-minute)</td>
+<td>Too many tokens sent too fast</td>
+<td>Auto-rotates to next model, retries</td>
+</tr>
+<tr>
+<td><code>429 PerDay</code> quota</td>
+<td>Daily free-tier limit exhausted</td>
+<td>Rotates models; if all exhausted, shows warning</td>
+</tr>
+<tr>
+<td><code>❌ Please set GROQ_API_KEY</code></td>
+<td>.env file missing or empty</td>
+<td>Shows red error, stops before any API call</td>
+</tr>
+<tr>
+<td><code>❌ Failed to initialize</code></td>
+<td>ChromaDB or doc loading failed</td>
+<td>Shows red error with details</td>
+</tr>
+<tr>
+<td><code>File not found</code></td>
+<td>No files in docs/ folder</td>
+<td>Prints warning, continues with empty knowledge</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>📊 PART 7: Quick Reference Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What is in docs/ folder?</td>
+<td>Your reference documents (.txt or .docx). The AI's textbook.</td>
+</tr>
+<tr>
+<td>Can I add more files?</td>
+<td>YES — drop any .txt or .docx into docs/, restart Streamlit</td>
+</tr>
+<tr>
+<td>What does ChromaDB do?</td>
+<td>Reads your docs, converts text to meaning-vectors, finds relevant paragraphs when you ask a question</td>
+</tr>
+<tr>
+<td>What is an "agent"?</td>
+<td>One API call to Groq with a unique personality prompt</td>
+</tr>
+<tr>
+<td>What does each agent see?</td>
+<td>Only the previous agent's output, NOT the full history</td>
+</tr>
+<tr>
+<td>Is there memory between runs?</td>
+<td>No — fresh Orchestrator created every button click</td>
+</tr>
+<tr>
+<td>Where is the API key?</td>
+<td>In the .env file, loaded automatically by python-dotenv</td>
+</tr>
+<tr>
+<td>Why 3s waits?</td>
+<td>Free-tier per-minute token limits</td>
+</tr>
+<tr>
+<td>What if docs has no answer?</td>
+<td>AI uses its own training knowledge instead</td>
+</tr>
+<tr>
+<td>What if tokens run out?</td>
+<td>Auto-rotates through 5 different Groq models</td>
+</tr>
+<tr>
+<td>How to run the app?</td>
+<td><code>.venv\Scripts\python.exe -m streamlit run ui/streamlit_app.py</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>🔧 PART 8: All Changes Made to the Project</h2>
+<p>Below is a complete log of every single change made to the original project, in chronological order, with explanations of WHY each change was needed.</p>
+<hr />
+<h3>Change 1: Removed Google Gemini Completely</h3>
+<p><strong>File changed:</strong> <code>agents/orchestrator.py</code>
+<strong>What was done:</strong> Deleted all Gemini-related code — the <code>google.generativeai</code> import, the Gemini API routing logic inside <code>_call_agent()</code>, and the VertexAI environment variable cleanup.
+<strong>Why:</strong> The user wanted a Groq-only project. Gemini code was adding unnecessary complexity and confusion.</p>
+<hr />
+<h3>Change 2: Moved API Key to <code>.env</code> File</h3>
+<p><strong>Files changed:</strong> Created <code>.env</code>, modified <code>ui/streamlit_app.py</code>, modified <code>agents/orchestrator.py</code>
+<strong>What was done:</strong> Created a <code>.env</code> file containing <code>GROQ_API_KEY=gsk_...</code>. Added <code>python-dotenv</code> to read it at startup with <code>load_dotenv()</code>. Removed the API key text input from the sidebar UI.
+<strong>Why:</strong> The user wanted the API key stored securely inside the project, not typed into the UI every time.</p>
+<hr />
+<h3>Change 3: Converted PDF to DOCX</h3>
+<p><strong>File changed:</strong> <code>docs/</code> folder
+<strong>What was done:</strong> Used <code>python-docx</code> to convert <code>AGL_HR_Policy.pdf</code> into <code>AGL_HR_Policy.docx</code>. Deleted the original PDF file.
+<strong>Why:</strong> The user wanted a <code>.docx</code> format. The <code>.docx</code> format is also easier to read programmatically with <code>python-docx</code>.</p>
+<hr />
+<h3>Change 4: Fixed DOCX Paragraph Joining Bug ⚠️</h3>
+<p><strong>File changed:</strong> <code>memory/vectordb.py</code> (line 80)
+<strong>What was done:</strong> Changed <code>"\n"</code> to <code>"\n\n"</code> when joining paragraphs from <code>.docx</code> files.</p>
+<p><strong>Detailed explanation of the bug:</strong></p>
+<p>When <code>vectordb.py</code> reads a <code>.docx</code> file, it extracts all paragraphs and joins them into one big text string. The <code>_split_text()</code> function then chops that string into small chunks by looking for <strong>blank lines</strong> (which are <code>\n\n</code> — two line breaks in a row).</p>
+<p><strong>BEFORE the fix (broken):</strong></p>
+<pre><code class="language-python">text = &quot;\n&quot;.join([paragraph.text for paragraph in doc.paragraphs])
+</code></pre>
+<p>This produced text with NO blank lines:</p>
+<pre><code>Vision: Challenge the limits
+Core Values: Inquisitiveness
+Leave Policy: 24 days annual leave
+</code></pre>
+<p>Since <code>_split_text()</code> looks for <code>\n\n</code> to find where to chop, it found <strong>NOTHING</strong>. The entire 20-page document became <strong>ONE giant chunk</strong> of 18,000+ characters. That single chunk was sent to Groq, which immediately crashed with "too many tokens."</p>
+<p><strong>AFTER the fix (working):</strong></p>
+<pre><code class="language-python">text = &quot;\n\n&quot;.join([paragraph.text for paragraph in doc.paragraphs])
+</code></pre>
+<p>This produced text WITH blank lines:</p>
+<pre><code>Vision: Challenge the limits
+
+Core Values: Inquisitiveness
+
+Leave Policy: 24 days annual leave
+</code></pre>
+<p>Now <code>_split_text()</code> finds the blank lines, properly chops the text into many small ~500 character chunks, and ChromaDB stores them individually. Each chunk is small enough for Groq.</p>
+<p><strong>In short:</strong> One missing <code>\n</code> caused the entire document to be treated as one massive block instead of many small pieces, which crashed the AI with token limits.</p>
+<hr />
+<h3>Change 5: Added Auto-Model Rotation</h3>
+<p><strong>File changed:</strong> <code>agents/orchestrator.py</code>
+<strong>What was done:</strong> Added a list of 5 Groq models (<code>llama-3.1-8b-instant</code>, <code>llama3-8b-8192</code>, <code>llama-3.3-70b-versatile</code>, <code>mixtral-8x7b-32768</code>, <code>gemma2-9b-it</code>). When any API call fails with a rate limit error, the code automatically switches to the next model in the list. Each model has its own fresh pool of tokens.
+<strong>Why:</strong> On the free tier, each model has limited tokens per minute. By rotating models, we get 5x more token capacity before hitting any real limit.</p>
+<hr />
+<h3>Change 6: Removed Model Dropdown from Sidebar</h3>
+<p><strong>File changed:</strong> <code>ui/streamlit_app.py</code>
+<strong>What was done:</strong> Removed the <code>st.selectbox()</code> dropdown that let users manually pick a model. The system now handles model selection entirely on its own via auto-rotation.
+<strong>Why:</strong> The user wanted a cleaner sidebar. Manual model selection is unnecessary since auto-rotation is smarter.</p>
+<hr />
+<h3>Change 7: Added Agent Pipeline Text to Sidebar</h3>
+<p><strong>File changed:</strong> <code>ui/streamlit_app.py</code>
+<strong>What was done:</strong> Added simple <code>st.markdown()</code> lines showing the 4-step pipeline: Research → Analysis → Writer → Reviewer.
+<strong>Why:</strong> The user wanted to see the pipeline flow in the sidebar as light, clean text.</p>
+<hr />
+<h3>Change 8: Added Example Research Questions</h3>
+<p><strong>File changed:</strong> <code>ui/streamlit_app.py</code>
+<strong>What was done:</strong> Added an <code>st.info()</code> box on the main page with 4 sample questions users can try (e.g., "What are the key points in the AGL HR Policy?").
+<strong>Why:</strong> The user wanted example questions visible so new users know what to ask.</p>
+<hr />
+<h3>Change 9: Added ChromaDB Cache Clearing</h3>
+<p><strong>File changed:</strong> <code>agents/orchestrator.py</code>
+<strong>What was done:</strong> Added <code>self.memory.clear()</code> at startup, right after creating the <code>VectorMemory</code> object and before loading documents.
+<strong>Why:</strong> ChromaDB was caching old, broken data (from before the paragraph joining fix). Even after fixing the code, the old giant-chunk was still stored in memory. Clearing forces a fresh reload every time.</p>
+<hr />
+<h3>Change 10: Summarized the DOCX File</h3>
+<p><strong>File changed:</strong> <code>docs/AGL_HR_Policy.docx</code>
+<strong>What was done:</strong> Replaced the massive 20+ page HR handbook with a concise 1-page summary covering all 6 key sections: Vision &amp; Values, Confidentiality, Workplace Environment, Compensation &amp; Leaves, Performance &amp; Exit, Work From Home.
+<strong>Why:</strong> The original document was so large that even with proper chunking, it used too many tokens on the free tier. A compact summary gives the AI all the essential facts while staying well within token limits.</p>
+<hr />
+<h3>Change 11: Reduced Agent Wait Times</h3>
+<p><strong>File changed:</strong> <code>agents/orchestrator.py</code>
+<strong>What was done:</strong> Changed <code>time.sleep(20)</code> to <code>time.sleep(3)</code> between all agent steps.
+<strong>Why:</strong> The 20-second delays were added when the document was huge and we needed to avoid rate limits. With the summarized document, 3 seconds is more than enough. This makes the pipeline finish in ~30 seconds instead of ~2 minutes.</p>
+<hr />
+<h3>Change 12: Made Document Loading Dynamic</h3>
+<p><strong>File changed:</strong> <code>agents/orchestrator.py</code>
+<strong>What was done:</strong> Changed from hardcoded <code>self.memory.load_document("docs/AGL_HR_Policy.docx")</code> to a loop that scans the entire <code>docs/</code> folder with <code>os.listdir()</code> and loads ALL <code>.txt</code> and <code>.docx</code> files automatically.
+<strong>Why:</strong> The user wanted to be able to drop in any reference file without changing code. Now you just put any file in <code>docs/</code> and restart.</p>
+<hr />
+<h3>Change 13: Rewrote EXPLANATION.md &amp; EXPLANATION.html</h3>
+<p><strong>Files changed:</strong> <code>EXPLANATION.md</code>, <code>EXPLANATION.html</code>
+<strong>What was done:</strong> Completely rewrote both documentation files from scratch to accurately reflect the current state of every file, including: ChromaDB's exact role as the intelligent filter, the end-to-end data flow, auto-model rotation, <code>.env</code> usage, dynamic document loading, and this changes log.
+<strong>Why:</strong> The original documentation was outdated and described the old project structure (with Gemini, manual API key input, <code>.txt</code> files, 20-second delays, etc.).</p>
+<hr />
+<h3>Change 14: Bulletproofed Document Loading</h3>
+<p><strong>Files changed:</strong> <code>agents/orchestrator.py</code>, <code>memory/vectordb.py</code>
+<strong>What was done:</strong> Wrapped the entire document loading process in <code>try...except</code> blocks in both files. Added specific logic to ignore hidden Microsoft Word temporary lock files (files starting with <code>~$</code>).
+<strong>Why:</strong> If a user had a Word document open, Word creates a hidden <code>~$</code> lock file. The system tried to read this fake file and crashed. Now, bad/hidden/corrupt files are gracefully ignored and logged, preventing the app from ever crashing during file loads.</p>
+<hr />
+<h3>Change 15: Seamless AI Fallback (No Apologies)</h3>
+<p><strong>Files changed:</strong> <code>memory/vectordb.py</code>, <code>agents/orchestrator.py</code>
+<strong>What was done:</strong> Removed hardcoded ChromaDB error messages (like "No documents loaded"). Changed the Research Agent's prompt to aggressively forbid it from saying "I am relying on general knowledge" or "I found this in the document."
+<strong>Why:</strong> It looks unprofessional when the AI apologizes or points out that it couldn't find a document. Now, whether the <code>.docx</code> file is missing or present, the AI simply delivers the facts confidently as if it's the direct source.</p>
+<hr />
+<h3>Change 16: Knowledge Base Proof in UI</h3>
+<p><strong>File changed:</strong> <code>ui/streamlit_app.py</code>
+<strong>What was done:</strong> Added a "📚 Knowledge Base Matches (Extracted from Documents)" expander in the UI right below "See What Each Agent Did".
+<strong>Why:</strong> Because we brainwashed the AI to never mention the document, it became hard to prove if it was actually reading the documents at all. Now, you can click this expander to physically see the exact paragraphs the backend extracted from the documents before feeding them to the AI!</p>
+<hr />
+<h3>Change 17: Fixed Document Limitation &amp; App Caching Bugs</h3>
+<p><strong>Files changed:</strong> <code>memory/vectordb.py</code>, <code>ui/streamlit_app.py</code>
+<strong>What was done:</strong> 
+1. <strong>Removed <code>existing_count &gt; 0</code> logic in <code>vectordb.py</code></strong>: Previously, there was a logic trap that caused the system to completely stop reading files if it had already loaded 1 document. It literally could not read more than 1 file. This was deleted.
+2. <strong>Removed <code>@st.cache_resource</code> in <code>streamlit_app.py</code></strong>: Streamlit was "caching" the app state on launch. If you dropped a new file into <code>docs/</code>, Streamlit refused to look at the folder again unless you fully shut down and restarted the entire Python server.
+<strong>Why:</strong> Now, you can drop 5, 10, or 20 documents into the <code>docs/</code> folder, hit "Generate", and it will instantly read <em>all</em> of them without ever needing a server restart!</p>
+<hr />
+<h2>🚀 PART 9: Deployment Guide</h2>
+<p>If you want to deploy this app to a server (like Streamlit Community Cloud, Heroku, or Render), you do <strong>NOT</strong> need to upload everything. </p>
+<h3>✅ Required (Must Include)</h3>
+<p>Upload only these 10 files and your documents:</p>
+<pre><code>multiagent-demo/
+│
+├── .env                     ← Your Groq API key (see note below)
+├── requirements.txt         ← Python packages list
+│
+├── agents/
+│   ├── __init__.py          
+│   └── orchestrator.py      
+│
+├── memory/
+│   ├── __init__.py          
+│   └── vectordb.py          
+│
+├── prompts/
+│   ├── __init__.py          
+│   └── prompts.py           
+│
+├── ui/
+│   ├── __init__.py          
+│   └── streamlit_app.py     
+│
+└── docs/
+    └── AGL_HR_Policy.docx   ← Your reference document(s)
+</code></pre>
+<h3>❌ NOT Needed for Deployment</h3>
+<table>
+<thead>
+<tr>
+<th>File/Folder</th>
+<th>Why excluded</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.venv/</code></td>
+<td>Servers create their own virtual environments using <code>requirements.txt</code>. Uploading this folder will actually break the deployment!</td>
+</tr>
+<tr>
+<td><code>EXPLANATION.md</code></td>
+<td>Documentation only, not code</td>
+</tr>
+<tr>
+<td><code>EXPLANATION.html</code></td>
+<td>Documentation only, not code</td>
+</tr>
+<tr>
+<td><code>README.md</code></td>
+<td>Documentation only, not code</td>
+</tr>
+</tbody>
+</table>
+<p><em>Note: If you are using a platform like Streamlit Community Cloud, do not upload your <code>.env</code> file either. Instead, paste your <code>GROQ_API_KEY</code> into the platform's "Secrets Management" dashboard.</em></p>
+<hr />
+<h3>📝 Pre-Deployment Checklist</h3>
+<p>If you or your team make any <strong>code changes</strong> before deploying, make sure to:
+1. Test the changes locally by running <code>streamlit run ui/streamlit_app.py</code>
+2. Update <strong>PART 8</strong> of this document so everyone knows what was changed!</p>
+</body>
+</html>
